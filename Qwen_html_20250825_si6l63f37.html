@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Planificador de Redes Sociales</title>
+  <!-- Librerías necesarias -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase para base de datos -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+      margin: 0;
+      min-height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    const App = () => {
+      // 🔴 REMPLAZA ESTOS DATOS CON LOS TUYOS DE SUPABASE
+      // Ve a tu panel de Supabase y copia:
+      // - Project URL (en Project Settings)
+      // - Public Key (en API Keys)
+      const supabaseUrl = 'https://TU-PROYECTO.supabase.co';
+      const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.xxxxx';
+      
+      const supabase = supabase.createClient(supabaseUrl, supabaseKey);
+      
+      const [currentDate, setCurrentDate] = useState(new Date());
+      const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
+      const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+      const [posts, setPosts] = useState([]);
+      const [selectedPost, setSelectedPost] = useState(null);
+      const [isEditing, setIsEditing] = useState(false);
+      const [clientName, setClientName] = useState('Social Planner');
+      const [loading, setLoading] = useState(true);
+
+      const contentTypes = ['Reel', 'Carrusel', 'Historia', 'Post ligero', 'Reel+Historia'];
+      const statuses = ['En Pausa', 'Programado', 'Eliminado'];
+      const socialNetworks = ['Facebook', 'Instagram', 'WhatsApp', 'X', 'TikTok'];
+
+      const monthNames = [
+        'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+        'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+      ];
+
+      const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+      // Obtener datos de Supabase
+      const fetchPosts = async () => {
+        setLoading(true);
+        const { data, error } = await supabase
+          .from('posts')
+          .select('*')
+          .order('date', { ascending: true });
+        
+        if (error) {
+          alert('Error al cargar los datos. Verifica tu conexión con Supabase.');
+          console.error('Error:', error);
+        } else {
+          // Convierte string a Date
+          const postsWithDate = data.map(post => ({
+            ...post,
+            date: new Date(post.date)
+          }));
+          setPosts(postsWithDate);
+        }
+        setLoading(false);
+      };
+
+      // Guardar en Supabase
+      const savePost = async () => {
+        if (!selectedPost) return;
+        
+        const postData = {
+          ...selectedPost,
+          date: selectedPost.date.toISOString()
+        };
+        
+        if (selectedPost.id) {
+          // Actualizar
+          const { error } = await supabase
+            .from('posts')
+            .update(postData)
+            .eq('id', selectedPost.id);
+          
+          if (error) {
+            alert('Error al actualizar');
+            console.error('Error:', error);
+            return;
+          }
+        } else {
+          // Crear nuevo
+          const { data, error } = await supabase
+            .from('posts')
+            .insert([postData])
+            .select();
+          
+          if (error) {
+            alert('Error al guardar');
+            console.error('Error:', error);
+            return;
+          }
+          
+          setSelectedPost({ ...selectedPost, id: data[0].id });
+        }
+        
+        fetchPosts();
+        setIsEditing(false);
+        setSelectedPost(null);
+      };
+
+      // Eliminar
+      const deletePost = async () => {
+        if (selectedPost && selectedPost.id) {
+          if (window.confirm('¿Seguro que quieres eliminar este contenido?')) {
+            const { error } = await supabase
+              .from('posts')
+              .delete()
+              .eq('id', selectedPost.id);
+            
+            if (error) {
+              alert('Error al eliminar');
+              console.error('Error:', error);
+              return;
+            }
+            
+            fetchPosts();
+            setIsEditing(false);
+            setSelectedPost(null);
+          }
+        }
+      };
+
+      // Cargar datos al iniciar
+      useEffect(() => {
+        fetchPosts();
+        
+        // Actualizar cada 30 segundos para ver cambios en tiempo real
+        const interval = setInterval(fetchPosts, 30000);
+        return () => clearInterval(interval);
+      }, []);
+
+      const handleDateClick = (day) => {
+        const clickedDate = new Date(selectedYear, selectedMonth, day);
+        setSelectedPost({
+          id: null,
+          date: clickedDate,
+          socialNetwork: 'Instagram',
+          contentType: '',
+          status: 'Programado',
+          notes: '',
+          script: '',
+          internalCopy: '',
+          externalCopy: '',
+          cta: '',
+          hashtags: '',
+          designInstructions: '',
+          observations: ''
+        });
+        setIsEditing(true);
+      };
+
+      const handlePostChange = (field, value) => {
+        setSelectedPost(prev => ({ ...prev, [field]: value }));
+      };
+
+      const navigateMonth = (direction) => {
+        let newMonth = selectedMonth + direction;
+        let newYear = selectedYear;
+        
+        if (newMonth > 11) {
+          newMonth = 0;
+          newYear += 1;
+        } else if (newMonth < 0) {
+          newMonth = 11;
+          newYear -= 1;
+        }
+        
+        setSelectedMonth(newMonth);
+        setSelectedYear(newYear);
+      };
+
+      const hasPostOnDate = (day) => {
+        return posts.some(post => 
+          post.date.getDate() === day && 
+          post.date.getMonth() === selectedMonth && 
+          post.date.getFullYear() === selectedYear
+        );
+      };
+
+      const getStatusColor = (status) => {
+        switch (status) {
+          case 'Programado': return 'bg-green-100 text-green-800';
+          case 'En Pausa': return 'bg-yellow-100 text-yellow-800';
+          case 'Eliminado': return 'bg-red-100 text-red-800';
+          default: return 'bg-gray-100 text-gray-800';
+        }
+      };
+
+      const getSocialNetworkColor = (network) => {
+        switch (network) {
+          case 'Instagram': return 'bg-pink-100 text-pink-800';
+          case 'Facebook': return 'bg-blue-100 text-blue-800';
+          case 'WhatsApp': return 'bg-green-100 text-green-800';
+          case 'X': return 'bg-black text-white';
+          case 'TikTok': return 'bg-black text-white';
+          default: return 'bg-gray-100 text-gray-800';
+        }
+      };
+
+      const formatTime = (date) => {
+        return date.toLocaleTimeString('es-ES', { 
+          hour: '2-digit', 
+          minute: '2-digit',
+          hour12: false
+        });
+      };
+
+      const formatFullDate = (date) => {
+        return date.toLocaleDateString('es-ES', { 
+          day: '2-digit', 
+          month: 'long', 
+          year: 'numeric' 
+        });
+      };
+
+      const getDaysInMonth = (month, year) => {
+        return new Date(year, month + 1, 0).getDate();
+      };
+
+      const daysInMonth = getDaysInMonth(selectedMonth, selectedYear);
+      const firstDayOfMonth = new Date(selectedYear, selectedMonth, 1).getDay();
+
+      const selectPost = (post) => {
+        setSelectedPost(post);
+        setIsEditing(true);
+      };
+
+      return (
+        <div className="min-h-screen bg-gray-50">
+          {/* Header */}
+          <header className="bg-white shadow-sm border-b">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="flex justify-between items-center h-16">
+                <div className="flex items-center">
+                  <input
+                    type="text"
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    className="text-2xl font-bold text-gray-900 bg-transparent border-none outline-none"
+                    placeholder="Nombre del cliente"
+                  />
+                </div>
+                <div className="flex items-center space-x-4">
+                  <div className="text-sm text-gray-500">
+                    {currentDate.toLocaleDateString('es-ES', { 
+                      weekday: 'long', 
+                      year: 'numeric', 
+                      month: 'long', 
+                      day: 'numeric' 
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div className="flex flex-col lg:flex-row gap-8">
+              {/* Calendar */}
+              <div className="lg:w-2/3">
+                <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
+                  {/* Calendar Header */}
+                  <div className="px-6 py-4 border-b bg-gray-50">
+                    <div className="flex items-center justify-between">
+                      <button
+                        onClick={() => navigateMonth(-1)}
+                        className="p-2 hover:bg-gray-200 rounded-full transition-colors"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                        </svg>
+                      </button>
+                      
+                      <div className="text-center">
+                        <h2 className="text-lg font-semibold text-gray-900">
+                          {monthNames[selectedMonth]} {selectedYear}
+                        </h2>
+                      </div>
+                      
+                      <button
+                        onClick={() => navigateMonth(1)}
+                        className="p-2 hover:bg-gray-200 rounded-full transition-colors"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Calendar Grid */}
+                  <div className="px-6 py-4">
+                    {/* Day Names */}
+                    <div className="grid grid-cols-7 gap-1 mb-2">
+                      {dayNames.map(day => (
+                        <div key={day} className="text-center text-sm font-medium text-gray-500 py-2">
+                          {day}
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Calendar Days */}
+                    <div className="grid grid-cols-7 gap-1">
+                      {/* Empty cells for days before the first day of month */}
+                      {Array.from({ length: firstDayOfMonth }).map((_, index) => (
+                        <div key={`empty-${index}`} className="h-16"></div>
+                      ))}
+
+                      {/* Days of the month */}
+                      {Array.from({ length: daysInMonth }, (_, i) => {
+                        const day = i + 1;
+                        const hasPost = hasPostOnDate(day);
+                        const isToday = day === new Date().getDate() && 
+                                      selectedMonth === new Date().getMonth() && 
+                                      selectedYear === new Date().getFullYear();
+                        
+                        return (
+                          <div
+                            key={day}
+                            onClick={() => handleDateClick(day)}
+                            className={`
+                              h-16 border rounded-lg p-1 cursor-pointer transition-all hover:shadow-sm
+                              ${hasPost ? 'bg-blue-50 border-blue-200' : 'hover:bg-gray-50'}
+                              ${isToday ? 'ring-2 ring-blue-500' : ''}
+                            `}
+                          >
+                            <div className="text-sm font-medium text-gray-900">{day}</div>
+                            {hasPost && (
+                              <div className="w-2 h-2 bg-blue-500 rounded-full mx-auto mt-1"></div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Posts List */}
+                <div className="mt-6 bg-white rounded-lg shadow-sm border">
+                  <div className="px-6 py-4 border-b">
+                    <h3 className="text-lg font-semibold text-gray-900">Contenido Programado</h3>
+                  </div>
+                  
+                  {loading ? (
+                    <div className="p-8 text-center text-gray-500">
+                      Cargando datos...
+                    </div>
+                  ) : (
+                    <div className="divide-y">
+                      {posts
+                        .filter(post => post.date.getMonth() === selectedMonth && post.date.getFullYear() === selectedYear)
+                        .sort((a, b) => a.date.getTime() - b.date.getTime())
+                        .map(post => (
+                          <div
+                            key={post.id}
+                            onClick={() => selectPost(post)}
+                            className="p-4 hover:bg-gray-50 cursor-pointer transition-colors border-l-4 border-l-transparent hover:border-l-blue-500"
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center space-x-3">
+                                <div className="text-sm font-medium text-gray-900">
+                                  {formatFullDate(post.date)} - {formatTime(post.date)} - {post.socialNetwork} - {post.contentType}
+                                </div>
+                                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getSocialNetworkColor(post.socialNetwork)}`}>
+                                  {post.socialNetwork}
+                                </span>
+                                <span className={`px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(post.status)}`}>
+                                  {post.status}
+                                </span>
+                              </div>
+                              <div className="text-sm text-gray-500 truncate max-w-xs">
+                                {post.externalCopy.substring(0, 50)}{post.externalCopy.length > 50 ? '...' : ''}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      {posts.filter(post => post.date.getMonth() === selectedMonth && post.date.getFullYear() === selectedYear).length === 0 && (
+                        <div className="p-8 text-center text-gray-500">
+                          No hay contenido programado para este mes
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Post Editor */}
+              <div className="lg:w-1/3">
+                {isEditing ? (
+                  <div className="bg-white rounded-lg shadow-sm border p-6">
+                    <div className="flex items-center justify-between mb-6">
+                      <h3 className="text-lg font-semibold text-gray-900">
+                        {selectedPost?.id ? 'Editar Contenido' : 'Nuevo Contenido'}
+                      </h3>
+                      <button
+                        onClick={() => setIsEditing(false)}
+                        className="text-gray-400 hover:text-gray-600"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    <div className="space-y-4">
+                      {/* Date and Time */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Fecha</label>
+                          <input
+                            type="date"
+                            value={selectedPost?.date.toISOString().split('T')[0]}
+                            onChange={(e) => {
+                              const newDate = new Date(selectedPost.date);
+                              const [year, month, day] = e.target.value.split('-').map(Number);
+                              newDate.setFullYear(year, month - 1, day);
+                              handlePostChange('date', newDate);
+                            }}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Hora</label>
+                          <input
+                            type="time"
+                            value={selectedPost?.date.toTimeString().slice(0, 5)}
+                            onChange={(e) => {
+                              const newDate = new Date(selectedPost.date);
+                              const [hours, minutes] = e.target.value.split(':').map(Number);
+                              newDate.setHours(hours, minutes);
+                              handlePostChange('date', newDate);
+                            }}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Social Network */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Red Social</label>
+                        <select
+                          value={selectedPost?.socialNetwork || 'Instagram'}
+                          onChange={(e) => handlePostChange('socialNetwork', e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                          {socialNetworks.map(network => (
+                            <option key={network} value={network}>{network}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Content Type */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Tipo de Contenido</label>
+                        <select
+                          value={selectedPost?.contentType || ''}
+                          onChange={(e) => handlePostChange('contentType', e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="">Seleccionar tipo</option>
+                          {contentTypes.map(type => (
+                            <option key={type} value={type}>{type}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Status */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Estado</label>
+                        <select
+                          value={selectedPost?.status || 'Programado'}
+                          onChange={(e) => handlePostChange('status', e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                          {statuses.map(status => (
+                            <option key={status} value={status}>{status}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Notes */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Notas</label>
+                        <textarea
+                          value={selectedPost?.notes || ''}
+                          onChange={(e) => handlePostChange('notes', e.target.value)}
+                          rows={3}
+                          placeholder="Escriba sus notas aquí..."
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                        />
+                      </div>
+
+                      {/* Script */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Guion</label>
+                        <textarea
+                          value={selectedPost?.script || ''}
+                          onChange={(e) => handlePostChange('script', e.target.value)}
+                          rows={4}
+                          placeholder="Escriba el guion aquí..."
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                        />
+                      </div>
+
+                      {/* Internal Copy */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Copy Interno</label>
+                        <textarea
+                          value={selectedPost?.internalCopy || ''}
+                          onChange={(e) => handlePostChange('internalCopy', e.target.value)}
+                          rows={3}
+                          placeholder="Escriba el copy interno aquí..."
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                        />
+                      </div>
+
+                      {/* External Copy */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Copy Externo</label>
+                        <textarea
+                          value={selectedPost?.externalCopy || ''}
+                          onChange={(e) => handlePostChange('externalCopy', e.target.value)}
+                          rows={3}
+                          placeholder="Escriba el copy externo aquí..."
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                        />
+                      </div>
+
+                      {/* CTA */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">CTA</label>
+                        <input
+                          type="text"
+                          value={selectedPost?.cta || ''}
+                          onChange={(e) => handlePostChange('cta', e.target.value)}
+                          placeholder="Ej: Visita nuestra tienda"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+
+                      {/* Hashtags */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Hashtags</label>
+                        <input
+                          type="text"
+                          value={selectedPost?.hashtags || ''}
+                          onChange={(e) => handlePostChange('hashtags', e.target.value)}
+                          placeholder="#hashtag1 #hashtag2 #hashtag3"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+
+                      {/* Design Instructions */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Indicaciones de Diseño</label>
+                        <textarea
+                          value={selectedPost?.designInstructions || ''}
+                          onChange={(e) => handlePostChange('designInstructions', e.target.value)}
+                          rows={3}
+                          placeholder="Ej: Usar colores vibrantes, formato cuadrado"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                        />
+                      </div>
+
+                      {/* Observations */}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Observaciones</label>
+                        <textarea
+                          value={selectedPost?.observations || ''}
+                          onChange={(e) => handlePostChange('observations', e.target.value)}
+                          rows={3}
+                          placeholder="Escriba sus observaciones aquí..."
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                        />
+                      </div>
+
+                      {/* Action Buttons */}
+                      <div className="flex space-x-3 pt-4">
+                        {selectedPost?.id && (
+                          <button
+                            onClick={deletePost}
+                            className="flex-1 px-4 py-2 border border-red-300 text-red-700 bg-red-50 rounded-md hover:bg-red-100 transition-colors"
+                          >
+                            Eliminar
+                          </button>
+                        )}
+                        <button
+                          onClick={savePost}
+                          className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+                        >
+                          {selectedPost?.id ? 'Actualizar' : 'Guardar'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-white rounded-lg shadow-sm border p-8 text-center">
+                    <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                      </svg>
+                    </div>
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">Selecciona una fecha</h3>
+                    <p className="text-gray-500 text-sm">
+                      Haz clic en un día del calendario para crear o editar contenido
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // Renderizar la app
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
